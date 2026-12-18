@@ -1,0 +1,2 @@
+# Setup-Scout
+EURUSD
