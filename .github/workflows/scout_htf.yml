@@ -1,0 +1,46 @@
+name: Swing Scout
+
+on:
+  schedule:
+    # wakes every hour, every day (Bitcoin trades at weekends); the script itself only
+    # downloads just after a 4-hour candle has closed on the broker's clock
+    - cron: "6 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_message:
+        description: "Send a test message to Telegram listing which symbols have data (type 1)"
+        default: "0"
+
+permissions:
+  contents: write
+
+# same group as the M15 scout, so the two never save at the same moment
+concurrency: scout
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Scan
+        env:
+          TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          TEST_MESSAGE: ${{ github.event.inputs.test_message }}
+          # ---- settings you can change ----
+          HTF_SYMBOLS: "USD/JPY,GBP/USD,EUR/USD,EUR/CAD,AUD/USD,CHF/JPY,XAU/USD,USD/CAD,EUR/AUD,AUD/CHF,CAD/JPY,BTC/USD"
+          HTF_TIMEFRAMES: "H4,D1"
+          BROKER_TZ: "Europe/Helsinki"
+          HTF_TRIG_LOOKBACK: "3"
+        run: python scout_htf.py
+      - name: Save what was sent
+        run: |
+          git config user.name "swing-scout"
+          git config user.email "swing-scout@users.noreply.github.com"
+          git add state_htf.json history_htf.csv 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "swing scout: signal log" && git pull --rebase && git push)
